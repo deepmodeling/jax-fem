@@ -28,38 +28,44 @@ Newton line search is disabled.
    "327,680", "1,036,035"
    "1,038,230", "3,228,480"
 
-JAX-FEM on CPUs
----------------
+JAX-FEM on CPUs and GPUs
+------------------------
 
-The CPU tests are used only to compare and select solver configurations for this problem.
+The CPU tests compare four configurations to guide solver selection for
+ideal J2 plasticity.
 
 The HPC4 runs used an AMD EPYC 9754 with one numerical-library thread.
-Four configurations were tested on each mesh: SciPy's sparse direct solver
+Each mesh was tested with SciPy's sparse direct solver
 (SPSOLVE) and three PETSc combinations (GMRES with LU, TFQMR with MUMPS LU,
-and GMRES with HYPRE BoomerAMG). Thirteen of the 24 runs completed the cycle.
-At 300,828 DOFs, TFQMR with MUMPS LU took 5,322.62 s on HPC4 and 3,926.29 s
-on a MacBook Pro. On HPC4 it took 55,247.70 s at 1,036,035 DOFs and reached
-the time limit at 3,228,480 DOFs.
-The HPC4 figures measure assembly and solve time.
+and GMRES with HYPRE BoomerAMG).
+
+Thirteen of the 24 CPU runs completed the cycle. At 1,036,035 DOFs, TFQMR
+with MUMPS LU took 55,247.70 s for assembly and solves, while SPSOLVE
+reached the time limit. TFQMR with MUMPS LU reached the time limit at
+3,228,480 DOFs.
+
+On an NVIDIA Quadro RTX 8000, GMRES with HYPRE BoomerAMG completed all six
+meshes. At 3,228,480 DOFs, assembly and solve time totaled 4,650.87 s.
 
 .. figure:: figures/cpu_solver_times.png
-   :alt: Stacked bars comparing assembly and linear solve times for four CPU solver configurations at six mesh sizes.
+   :alt: Assembly and solve times for four CPU solver configurations and GMRES with BoomerAMG on the RTX 8000 across six meshes.
 
-   CPU time on HPC4. The dark part of each bar shows the linear solve.
-   Symbols along the horizontal axis mark runs that did not finish.
+   Assembly and solve time across all 40 increments, excluding state updates.
+   Dark segments show linear solve time. Symbols mark incomplete runs.
 
 Abaqus on CPU and JAX-FEM on GPUs
 ---------------------------------
 
-The GPU tests measure how fast JAX-FEM can run this problem on the hardware tested.
+The GPU tests measure how fast JAX-FEM can solve the same problem on each
+of four NVIDIA GPUs.
 
 Both codes used the same five meshes through 1,036,035 DOFs with field output
 disabled. Abaqus/Standard 2024 ran on an Intel Core i9-14900K with one MPI
 rank and 1, 2, 4 or 12 threads for the direct and CG/PAMG solvers. The direct
 solver was also tested with 24 threads. JAX-FEM used a custom double-precision
 PETSc-CUDA GMRES solver with HYPRE preconditioning on one GPU per run.
-Each time below covers one run from launch to exit, including startup and the
-first JIT compilation where applicable.
+Each end-to-end wall time covers one run from process launch to exit,
+including startup and the first JIT compilation where applicable.
 
 .. csv-table:: Wall time at 1,036,035 DOFs (327,680 elements)
    :header: "Platform and solver", "Time (s)"
@@ -71,16 +77,16 @@ first JIT compilation where applicable.
    "Abaqus CG/PAMG, 12 threads", "1,788.18"
    "Abaqus direct, 12 threads", "2,196.35"
 
-The fastest Abaqus direct run took less time than the RTX 5090 on each mesh through
-300,828 DOFs. At 1,036,035 DOFs, the fastest Abaqus run (CG/PAMG) took
-2.30 times as long as the RTX 5090. The relative linear tolerances differed:
-one part per million for Abaqus CG/PAMG and one part per ten million for
-the custom GPU solver.
+Abaqus direct had the shortest wall time on each mesh through 300,828 DOFs.
+At 1,036,035 DOFs, all four GPUs were faster than either Abaqus solver.
+The fastest Abaqus run (CG/PAMG with 12 threads) took 2.30 times as long
+as the RTX 5090 run. The relative linear tolerance was one part per million
+for Abaqus CG/PAMG and one part per ten million for the custom GPU solver.
 
 .. figure:: figures/gpu_abaqus_times.png
-   :alt: Wall time versus displacement DOFs for four JAX-FEM GPUs and the Abaqus direct solver at five CPU thread counts.
+   :alt: Wall time versus displacement DOFs for Abaqus direct, Abaqus CG/PAMG and JAX-FEM on four GPUs.
 
-   End-to-end wall time for JAX-FEM on four GPUs and Abaqus/Standard
-   with the direct solver. Both axes use logarithmic scales.
+   End-to-end wall time for Abaqus/Standard with the direct and CG/PAMG
+   solvers and JAX-FEM on four GPUs. Both axes use logarithmic scales.
 
 :download:`Download the full linear solver benchmark report (PDF) <notes/Linear_solver_report.pdf>`

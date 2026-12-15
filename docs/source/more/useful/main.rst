@@ -33,16 +33,3 @@ Here are some notes on topics that might be of interest.
 * Differential Equation Constrained Optimization
 
   * :download:`ODE-constrained optimization <notes/DE_CO.pdf>`
-
-Benchmarks
-----------
-
-* Linear solver benchmark
-
-  * :doc:`CPU and GPU results <linear_solver_benchmark>`
-
-.. toctree::
-   :hidden:
-   :maxdepth: 1
-
-   linear_solver_benchmark

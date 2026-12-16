@@ -1,5 +1,5 @@
-Linear solver benchmark
-=======================
+Performance benchmark
+=====================
 
 Problem setup
 -------------
@@ -89,4 +89,4 @@ for Abaqus CG/PAMG and one part per ten million for the custom GPU solver.
    End-to-end wall time for Abaqus/Standard with the direct and CG/PAMG
    solvers and JAX-FEM on four GPUs. Both axes use logarithmic scales.
 
-:download:`Download the full linear solver benchmark report (PDF) <notes/Linear_solver_report.pdf>`
+:download:`Download the full benchmark report (PDF) <notes/Performance_Benchmark_in_JAX_FEM.pdf>`

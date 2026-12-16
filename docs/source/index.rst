@@ -106,9 +106,9 @@ Welcome to JAX-FEM's documentation!
 
    Frequently asked questions (FAQ) <more/FAQ>
 
-   Useful links <more/useful/main>
+   Performance benchmark <more/useful/linear_solver_benchmark>
 
-   Linear solver benchmark <more/useful/linear_solver_benchmark>
+   Useful links <more/useful/main>
 
    API reference <more/api/api_main>
 

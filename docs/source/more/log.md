@@ -1,6 +1,6 @@
 # Change log
 
-## JAX-FEM 0.1.0
+## JAX-FEM 0.1.0 (Dec 2026)
 
 The move from the 0.0.x series to 0.1.0 marks a new phase for JAX-FEM.
 AI-assisted development now plays a larger role in implementation, review,

@@ -167,7 +167,6 @@ def AMGX_solve_host(indptr, indices, data, shape_arr, x, b, cfg_path):
                 "monitor_residual": 1,
                 "max_iters": 10000,
                 "convergence": "ABSOLUTE",  # RELATIVE_INI_CORE
-                "monitor_residual": 1,
                 # "print_solve_stats": 1,
                 "preconditioner": { 
                     "scope": "amg",
@@ -254,37 +253,36 @@ def AMGX_solve(A, b, x0, cfg_path):
     )
 
 def linear_solver(A, b, x0, linear_options):
-    # If user does not specify any solver, set jax_solver as the default one.
-    if len(linear_options.keys() & {'jax_solver', 'amgx_solver', 'spsolve_solver', 'petsc_solver', 'custom_solver'}) == 0:
-        linear_options['jax_solver'] = {}
+    if not linear_options:
+        return jax_solve(A, b, x0, precond=True)
 
-    if 'jax_solver' in linear_options:
-        precond = linear_options['jax_solver']['precond'] if 'precond' in linear_options['jax_solver'] else True
-        x = jax_solve(A, b, x0, precond)
-    elif 'amgx_solver' in linear_options:
-        cfg_path = linear_options['amgx_solver']['cfg_path'] if 'cfg_path' in linear_options['amgx_solver'] else None
-        x = AMGX_solve(A, b, x0, cfg_path)
-    elif 'spsolve_solver' in linear_options:
-        x = scipy_spsolve(A, b)
-    elif 'petsc_solver' in linear_options:
+    backends = _LINEAR_OPTION_KEYS & linear_options.keys()
+    if len(backends) != 1:
+        raise ValueError(f"Pick one linear solver, got {sorted(backends)}.")
+    backend, = backends
+    if backend == 'custom_solver':
+        return linear_options[backend](A, b, x0, linear_options)
+    if extra := linear_options.keys() - backends:
+        raise ValueError(f"Put {backend} options inside its configuration, got {sorted(extra)}.")
+
+    if backend == 'jax_solver':
+        return jax_solve(A, b, x0, linear_options[backend].get('precond', True))
+    if backend == 'amgx_solver':
+        return AMGX_solve(A, b, x0, linear_options[backend].get('cfg_path'))
+    if backend == 'spsolve_solver':
+        return scipy_spsolve(A, b)
+    if backend == 'petsc_solver':
         petsc_options = linear_options['petsc_solver']
         ksp_type = petsc_options.get('ksp_type', 'bcgsl')
         pc_type = petsc_options.get('pc_type', 'ilu')
         factor_solver_type = petsc_options.get('factor_solver_type')
-        x = petsc_solve(
+        return petsc_solve(
             A,
             b,
             ksp_type,
             pc_type,
             factor_solver_type,
         )
-    elif 'custom_solver' in linear_options:
-        custom_solver = linear_options['custom_solver']
-        x = custom_solver(A, b, x0, linear_options)
-    else:
-        raise NotImplementedError(f"Unknown linear solver.")
-
-    return x
 
 
 ################################################################################
@@ -1094,6 +1092,8 @@ def _resolve_solver_options(solver_options):
     methods = [m for m in _METHOD_KEYS if m in opts]
 
     if not methods:
+        if unknown := opts.keys() - _LINEAR_OPTION_KEYS - _NEWTON_OPTION_KEYS:
+            raise ValueError(f"Unknown flat solver options: {sorted(unknown)}.")
         linear = {k: opts[k] for k in _LINEAR_OPTION_KEYS if k in opts}
         cfg = {k: opts[k] for k in _NEWTON_OPTION_KEYS if k in opts}
         if linear:
@@ -1104,15 +1104,22 @@ def _resolve_solver_options(solver_options):
         raise ValueError(f"Pick one nonlinear method, got {methods}.")
 
     method = methods[0]
-    if not isinstance(opts[method], dict):
+    if extra := opts.keys() - {method}:
+        raise ValueError(f"Put solver options inside {method!r}, got {sorted(extra)}.")
+    cfg = opts[method]
+    if not isinstance(cfg, dict):
         raise ValueError(f"solver_options['{method}'] must be a dict.")
-    return method, opts[method]
+    if misplaced := cfg.keys() & _LINEAR_OPTION_KEYS:
+        raise ValueError(f"Put {sorted(misplaced)} under {method!r}['linear'].")
+    if method == 'newton' and (unknown := cfg.keys() - _NEWTON_OPTION_KEYS - {'linear'}):
+        raise ValueError(f"Unknown Newton solver options: {sorted(unknown)}.")
+    return method, cfg
 
 
 ################################################################################
 # Nonlinear solver entry point (``solver()``)
 
-def solver(problem, solver_options={}):
+def solver(problem, solver_options=None):
     r"""Solve a nonlinear problem (Newton by default, or arc-length / dynamic relaxation).
 
     The solver imposes Dirichlet B.C. with "row elimination" method. Conceptually,
@@ -1429,7 +1436,7 @@ def implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options):
     return vjp_result
 
 
-def ad_wrapper(problem, solver_options={}, adjoint_solver_options={}):
+def ad_wrapper(problem, solver_options=None, adjoint_solver_options=None):
     """Automatic differentiation wrapper for the forward problem.
 
     Parameters

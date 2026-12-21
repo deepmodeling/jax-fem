@@ -1,5 +1,26 @@
 # Change log
 
+## JAX-FEM 0.1.0
+
+The move from the 0.0.x series to 0.1.0 marks a new phase for JAX-FEM.
+AI-assisted development now plays a larger role in implementation, review,
+and documentation.
+
+### Solver and optimization
+
+- Added a configurable Newton iteration limit with explicit reporting of
+  nonconvergence.
+- Corrected sensitivity and density filtering in MMA topology optimization.
+
+### Applications and documentation
+
+- Added a 2D third-medium self-contact tutorial using incremental rotation
+  regularization and a 3D explicit dynamics tutorial using lumped mass and
+  central differences.
+- Corrected the AT2 phase-field fracture model's spectral derivatives at
+  repeated eigenvalues.
+- Expanded the application documentation and added a CPU and GPU
+  [linear solver performance benchmark](useful/linear_solver_benchmark.rst).
 
 ## JAX-FEM 0.0.12 (Jun 2026)
 

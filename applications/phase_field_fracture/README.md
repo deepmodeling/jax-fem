@@ -119,7 +119,7 @@ from the `jax-fem/` directory.
 The comparison of the load-displacement curve with the reference solution from [4] is shown below. 
 
 <p align="middle">
-  <img src="output/ForceVsDisp.png" width="400" /> 
+  <img src="assets/ForceVsDisp.png" width="400" />
 </p>
 <p align="middle">
     <em >
@@ -130,14 +130,14 @@ The comparison of the load-displacement curve with the reference solution from [
 The evolution history and final distribution of the phase field variable can be visualized with *ParaView*.
 
 <p align="middle">
-  <img src="output/history.gif" width="700" />
+  <img src="assets/history.gif" width="700" />
 </p>
 <p align="middle">
     <em > Evolution history of the phase field variable. (Deformation is magnified by 10 times.) </em>    
 </p>
 
 <p align="middle">
-  <img src="output/final.png" width="700" />
+  <img src="assets/final.png" width="700" />
 </p>
 <p align="middle">
     <em > Final distribution of the phase field variable.</em>

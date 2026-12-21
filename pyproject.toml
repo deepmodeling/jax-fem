@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling==1.26.3", "hatch-vcs"]
+requires = ["hatchling==1.26.3"]
 build-backend = "hatchling.build"
 
 [project]
 name = "jax-fem"
-version = "0.0.12"
+dynamic = ["version"]
 requires-python = ">=3.10"
 authors = [
   {name = "Tianju Xue", email = "cetxue@ust.hk"},
@@ -19,10 +19,16 @@ classifiers = [
   "Topic :: Scientific/Engineering",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Topic :: Scientific/Engineering :: Physics",
-  "License :: OSI Approved :: BSD License",
+  "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
   "Natural Language :: English",
   "Programming Language :: Python :: 3"
 ]
 
-[tool.setuptools]
+[tool.hatch.version]
+path = "jax_fem/_version.py"
+
+[tool.hatch.build]
+exclude = ["/jax_fem/experimental"]
+
+[tool.hatch.build.targets.wheel]
 packages = ["jax_fem"]

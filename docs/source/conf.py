@@ -3,12 +3,12 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
-import os
 import sys
-sys.path.insert(0, os.path.abspath('../..')) 
+from pathlib import Path
+from runpy import run_path
 
-if '/docs' in str(sys.path):
-    sys.path.remove('/docs')
+repo_root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(repo_root))
 
 
 # -- Project information -----------------------------------------------------
@@ -17,7 +17,7 @@ if '/docs' in str(sys.path):
 project = 'JAX-FEM'
 copyright = '2025, JAX-FEM team'
 author = 'JAX-FEM team'
-release = '0.0.10'
+release = run_path(str(repo_root / 'jax_fem' / '_version.py'))['__version__']
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

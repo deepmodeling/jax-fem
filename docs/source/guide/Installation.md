@@ -28,3 +28,7 @@ environment, install it with the following command.
 ```bash
 pip install jax-fem
 ```
+
+For optional NVIDIA GPU sparse solvers (`cudss_solver` and `cupy_solver`),
+install the `[gpu-cupy]` or `[gpu-cudss]` extra and see
+[GPU solvers](GpuSolvers.md).

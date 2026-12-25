@@ -61,6 +61,7 @@ Welcome to JAX-FEM's documentation!
 
    Installation <guide/Installation>
    Quickstart <guide/Quickstart>
+   GPU solvers <guide/GpuSolvers>
 
 .. toctree::
    :maxdepth: 2

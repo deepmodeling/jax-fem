@@ -265,6 +265,12 @@ def linear_solver(A, b, x0, linear_options):
     if extra := linear_options.keys() - backends:
         raise ValueError(f"Put {backend} options inside its configuration, got {sorted(extra)}.")
 
+    if backend in _GPU_LINEAR_OPTION_KEYS:
+        raise NotImplementedError(
+            f"{backend!r} requires GPU-resident CSR assembly and is only supported "
+            f"through solver() (Newton) and ad_wrapper()/implicit_vjp(), not linear_solver()."
+        )
+
     if backend == 'jax_solver':
         return jax_solve(A, b, x0, linear_options[backend].get('precond', True))
     if backend == 'amgx_solver':
@@ -1080,7 +1086,9 @@ def dynamic_relax_solve(problem, tol=1e-6, nKMat=1000, nPrint=500, info=True, in
 _METHOD_KEYS = frozenset({'newton', 'arc_length', 'dynamic_relax'})
 _LINEAR_OPTION_KEYS = frozenset({
     'jax_solver', 'amgx_solver', 'spsolve_solver', 'petsc_solver', 'custom_solver',
+    'cudss_solver', 'cupy_solver',
 })
+_GPU_LINEAR_OPTION_KEYS = frozenset({'cudss_solver', 'cupy_solver'})
 _NEWTON_OPTION_KEYS = frozenset({'tol', 'rel_tol', 'max_iters', 'line_search_flag', 'initial_guess'})
 
 _LAMBDA_TARGET = 1.
@@ -1113,6 +1121,11 @@ def _resolve_solver_options(solver_options):
         raise ValueError(f"Put {sorted(misplaced)} under {method!r}['linear'].")
     if method == 'newton' and (unknown := cfg.keys() - _NEWTON_OPTION_KEYS - {'linear'}):
         raise ValueError(f"Unknown Newton solver options: {sorted(unknown)}.")
+    if method != 'newton' and isinstance(cfg.get('linear'), dict):
+        if gpu_keys := cfg['linear'].keys() & _GPU_LINEAR_OPTION_KEYS:
+            raise NotImplementedError(
+                f"{sorted(gpu_keys)} is only supported with the 'newton' solver, not {method!r}."
+            )
     return method, cfg
 
 
@@ -1193,12 +1206,14 @@ def solver(problem, solver_options=None):
             }
 
         **Linear solvers** (keys under ``linear`` in any method block).
-        Four backends are currently available:
+        Six backends are currently available:
 
         - `JAX solver <https://jax.readthedocs.io/en/latest/_autosummary/jax.scipy.sparse.linalg.bicgstab.html>`_
         - `SciPy solver <https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.spsolve.html>`_
         - `PETSc solver <https://www.mcs.anl.gov/petsc/petsc4py-current/docs/apiref/index.html>`_
         - `AMGX solver <https://github.com/NVIDIA/AMGX>`_ (requires ``pyamgx``)
+        - ``cudss_solver`` (GPU direct solver; Newton and ``ad_wrapper`` only; requires ``cupy-cuda12x`` + ``nvmath-python[cu12]`` or ``cupy-cuda13x`` + ``nvmath-python[cu13]``)
+        - ``cupy_solver`` (GPU iterative GMRES/CG; Newton and ``ad_wrapper`` only; requires ``cupy-cuda12x`` or ``cupy-cuda13x``)
 
         Examples nested under ``newton``::
 
@@ -1219,6 +1234,10 @@ def solver(problem, solver_options=None):
             }
 
             solver_options = {'newton': {'linear': {'amgx_solver': {'cfg_path': 'path/to/amgx.json'}}}}
+
+            solver_options = {'newton': {'linear': {'cudss_solver': {'matrix_type': 'general'}}}}
+
+            solver_options = {'newton': {'linear': {'cupy_solver': {'method': 'gmres', 'tol': 1e-10}}}}
 
         **Defaults.** Omitted keys are filled in as follows.
 
@@ -1242,6 +1261,8 @@ def solver(problem, solver_options=None):
         - ``{'jax_solver': {}}`` → ``precond`` → ``True``
         - ``{'petsc_solver': {}}`` → ``ksp_type`` → ``'bcgsl'``; ``pc_type`` → ``'ilu'``; ``factor_solver_type`` → ``None``
         - ``{'amgx_solver': {}}`` → ``cfg_path`` → ``None`` (built-in BICGSTAB + AMG)
+        - ``{'cudss_solver': {}}`` → ``matrix_type`` → ``'general'``; ``check_residual`` → ``True``; ``residual_tol`` → ``0.1``
+        - ``{'cupy_solver': {}}`` → ``method`` → ``'gmres'``; ``tol`` → ``1e-10``; ``maxiter`` → ``5000``; ``restart`` → ``50``; ``precond`` → ``True``; ``check_residual`` → ``True``; ``residual_tol`` → ``0.1``
 
         **Arc-length** (Crisfeld; ``control`` is required; set
         ``return_info`` to obtain continuation metadata)::
@@ -1290,6 +1311,13 @@ def solver(problem, solver_options=None):
 
     if method == 'dynamic_relax':
         return _solve_dynamic_relax(problem, cfg)
+
+    linear_cfg = cfg.get('linear', {})
+    if linear_cfg and (linear_cfg.keys() & _GPU_LINEAR_OPTION_KEYS):
+        if len(linear_cfg.keys() & _LINEAR_OPTION_KEYS) != 1:
+            raise ValueError(f"Pick one linear solver, got {sorted(linear_cfg.keys() & _LINEAR_OPTION_KEYS)}.")
+        from jax_fem.gpu_solver import gpu_newton_solve
+        return gpu_newton_solve(problem, cfg)
 
     logger.info("Starting Newton solve")
     timing = {'local_assembly': 0., 'global_matrix': 0., 'linear': 0.}
@@ -1378,6 +1406,13 @@ def solver(problem, solver_options=None):
 # Implicit differentiation (adjoint method)
 
 def implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options):
+    if adjoint_solver_options and (adjoint_solver_options.keys() & _GPU_LINEAR_OPTION_KEYS):
+        if len(adjoint_solver_options.keys() & _LINEAR_OPTION_KEYS) != 1:
+            raise ValueError(
+                f"Pick one adjoint linear solver, got {sorted(adjoint_solver_options.keys() & _LINEAR_OPTION_KEYS)}."
+            )
+        from jax_fem.gpu_solver import gpu_implicit_vjp
+        return gpu_implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options)
 
     def constraint_fn(dofs, params):
         """c(u, p)

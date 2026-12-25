@@ -54,7 +54,9 @@ autodoc_mock_imports = [
     "fenics",
     "gmsh",
     "fenics_basix",
-    "pyfiglet"
+    "pyfiglet",
+    "cupy",
+    "nvmath"
 ]
 
 autodoc_typehints = 'description'

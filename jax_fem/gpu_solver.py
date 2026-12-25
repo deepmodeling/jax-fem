@@ -1,8 +1,8 @@
 """GPU-resident CSR tangent assembly and NVIDIA cuDSS / CuPy linear solvers.
 
 Optional dependencies (only required when using ``cudss_solver`` or ``cupy_solver``):
-- ``cupy-cuda12x``
-- ``nvmath-python[cu12]`` (for ``cudss_solver``)
+- CUDA 12: ``cupy-cuda12x`` and ``nvmath-python[cu12]`` (for ``cudss_solver``)
+- CUDA 13: ``cupy-cuda13x`` and ``nvmath-python[cu13]`` (for ``cudss_solver``)
 
 All existing CPU / PETSc / SciPy / JAX / AMGX code paths remain unchanged.
 """
@@ -67,6 +67,13 @@ _CUPY_OPTION_KEYS = frozenset({
 })
 
 
+_CUPY_INSTALL_HINT = "Install `cupy-cuda12x` (CUDA 12) or `cupy-cuda13x` (CUDA 13)."
+_CUDSS_INSTALL_HINT = (
+    "Install `cupy-cuda12x` + `nvmath-python[cu12]` (CUDA 12) "
+    "or `cupy-cuda13x` + `nvmath-python[cu13]` (CUDA 13)."
+)
+
+
 def _require_gpu_backend(backend_name: str) -> None:
     if jax.default_backend() != "gpu":
         raise RuntimeError(
@@ -78,7 +85,7 @@ def _require_gpu_backend(backend_name: str) -> None:
 def jax_to_cupy(arr: jax.Array):
     """Zero-copy conversion from a JAX GPU array to a CuPy ndarray via DLPack."""
     if not CUPY_AVAILABLE:
-        raise RuntimeError("cupy is not installed. Install cupy-cuda12x to use GPU solvers.")
+        raise RuntimeError(f"cupy is not installed. {_CUPY_INSTALL_HINT}")
     _require_gpu_backend("GPU solver")
     arr = jnp.asarray(arr)
     return cp.from_dlpack(arr)
@@ -87,7 +94,7 @@ def jax_to_cupy(arr: jax.Array):
 def cupy_to_jax(arr) -> jax.Array:
     """Zero-copy conversion from a CuPy ndarray to a JAX GPU array via DLPack."""
     if not CUPY_AVAILABLE:
-        raise RuntimeError("cupy is not installed. Install cupy-cuda12x to use GPU solvers.")
+        raise RuntimeError(f"cupy is not installed. {_CUPY_INSTALL_HINT}")
     arr = cp.ascontiguousarray(arr)
     return jnp.from_dlpack(arr)
 
@@ -403,9 +410,7 @@ class CuDssLinearSolver:
 
     def __init__(self, options: dict[str, Any] | None = None):
         if not CUDSS_AVAILABLE:
-            raise RuntimeError(
-                "cuDSS solver unavailable. Install `nvmath-python[cu12]` and `cupy-cuda12x`."
-            )
+            raise RuntimeError(f"cuDSS solver unavailable. {_CUDSS_INSTALL_HINT}")
         opts = options or {}
         self.matrix_type = opts.get("matrix_type", "general")
         if self.matrix_type not in _CUDSS_MATRIX_TYPES:
@@ -526,7 +531,7 @@ class CuDssLinearSolver:
 def cupy_iterative_solve(A_cp, b_jax: jax.Array, x0_jax: jax.Array | None, options: dict[str, Any]):
     """GPU-resident iterative Krylov solve on a CuPy CSR matrix."""
     if not CUPY_AVAILABLE:
-        raise RuntimeError("cupy is not installed. Install cupy-cuda12x to use cupy_solver.")
+        raise RuntimeError(f"cupy is not installed. {_CUPY_INSTALL_HINT}")
     method = options.get("method", "gmres")
     tol = float(options.get("tol", 1e-10))
     maxiter = int(options.get("maxiter", 5000))
@@ -610,11 +615,9 @@ def _gpu_linear_solve(
 ) -> jax.Array:
     backend, bopts = _extract_gpu_backend(linear_options)
     if backend == "cudss_solver" and not CUDSS_AVAILABLE:
-        raise RuntimeError(
-            "cuDSS solver unavailable. Install `nvmath-python[cu12]` and `cupy-cuda12x`."
-        )
+        raise RuntimeError(f"cuDSS solver unavailable. {_CUDSS_INSTALL_HINT}")
     if backend == "cupy_solver" and not CUPY_AVAILABLE:
-        raise RuntimeError("cupy is not installed. Install cupy-cuda12x to use cupy_solver.")
+        raise RuntimeError(f"cupy is not installed. {_CUPY_INSTALL_HINT}")
     _require_gpu_backend(backend)
     A_cp = cache.get_cupy_csr(csr_data, transpose=transpose)
     if backend == "cudss_solver":
@@ -648,11 +651,9 @@ def gpu_newton_solve(problem, cfg: dict[str, Any]):
     linear_options = cfg.get("linear", {})
     backend, _ = _extract_gpu_backend(linear_options)
     if backend == "cudss_solver" and not CUDSS_AVAILABLE:
-        raise RuntimeError(
-            "cuDSS solver unavailable. Install `nvmath-python[cu12]` and `cupy-cuda12x`."
-        )
+        raise RuntimeError(f"cuDSS solver unavailable. {_CUDSS_INSTALL_HINT}")
     if backend == "cupy_solver" and not CUPY_AVAILABLE:
-        raise RuntimeError("cupy is not installed. Install cupy-cuda12x to use cupy_solver.")
+        raise RuntimeError(f"cupy is not installed. {_CUPY_INSTALL_HINT}")
     _require_gpu_backend(backend)
     cache = get_gpu_csr_tangent_cache(problem)
     logger.info("Starting GPU Newton solve (%s)", backend)
@@ -742,11 +743,9 @@ def gpu_implicit_vjp(problem, sol_list, params, v_list, adjoint_solver_options):
 
     backend, _ = _extract_gpu_backend(adjoint_solver_options)
     if backend == "cudss_solver" and not CUDSS_AVAILABLE:
-        raise RuntimeError(
-            "cuDSS solver unavailable. Install `nvmath-python[cu12]` and `cupy-cuda12x`."
-        )
+        raise RuntimeError(f"cuDSS solver unavailable. {_CUDSS_INSTALL_HINT}")
     if backend == "cupy_solver" and not CUPY_AVAILABLE:
-        raise RuntimeError("cupy is not installed. Install cupy-cuda12x to use cupy_solver.")
+        raise RuntimeError(f"cupy is not installed. {_CUPY_INSTALL_HINT}")
     _require_gpu_backend(backend)
     cache = get_gpu_csr_tangent_cache(problem)
 

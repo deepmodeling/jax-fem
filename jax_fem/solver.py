@@ -1212,8 +1212,8 @@ def solver(problem, solver_options=None):
         - `SciPy solver <https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.spsolve.html>`_
         - `PETSc solver <https://www.mcs.anl.gov/petsc/petsc4py-current/docs/apiref/index.html>`_
         - `AMGX solver <https://github.com/NVIDIA/AMGX>`_ (requires ``pyamgx``)
-        - ``cudss_solver`` (GPU direct solver; Newton and ``ad_wrapper`` only; requires ``cupy-cuda12x`` and ``nvmath-python[cu12]``)
-        - ``cupy_solver`` (GPU iterative GMRES/CG; Newton and ``ad_wrapper`` only; requires ``cupy-cuda12x``)
+        - ``cudss_solver`` (GPU direct solver; Newton and ``ad_wrapper`` only; requires ``cupy-cuda12x`` + ``nvmath-python[cu12]`` or ``cupy-cuda13x`` + ``nvmath-python[cu13]``)
+        - ``cupy_solver`` (GPU iterative GMRES/CG; Newton and ``ad_wrapper`` only; requires ``cupy-cuda12x`` or ``cupy-cuda13x``)
 
         Examples nested under ``newton``::
 

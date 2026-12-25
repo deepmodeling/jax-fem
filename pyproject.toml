@@ -25,8 +25,10 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-gpu-cupy = ["cupy-cuda12x"]
-gpu-cudss = ["cupy-cuda12x", "nvmath-python[cu12]"]
+gpu-cupy-cu12 = ["cupy-cuda12x"]
+gpu-cudss-cu12 = ["cupy-cuda12x", "nvmath-python[cu12]"]
+gpu-cupy-cu13 = ["cupy-cuda13x"]
+gpu-cudss-cu13 = ["cupy-cuda13x", "nvmath-python[cu13]"]
 
 [tool.hatch.version]
 path = "jax_fem/_version.py"

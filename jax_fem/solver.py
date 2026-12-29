@@ -388,6 +388,8 @@ def operator_to_matrix(operator_fn, problem):
 ################################################################################
 # Newton step (linear increment + optional line search)
 
+_LINE_SEARCH_MAX_TRIALS = 12
+
 def newton_step(problem, res_vec, A, dofs, newton_cfg, timing):
     """One Newton correction: solve :math:`A\\,\\Delta u = -R`, then update ``dofs``.
 
@@ -423,45 +425,54 @@ def newton_step(problem, res_vec, A, dofs, newton_cfg, timing):
 
 
 def line_search(problem, dofs, inc):
+    """Line search on the residual norm by step halving.
+
+    The step ``alpha*inc`` is halved from ``alpha = 1`` for as long as this reduces
+    the residual norm, at most three times. Trial steps with a non-finite residual
+    are never used: if none of these four is finite, halving continues until one is.
+
+    Parameters
+    ----------
+    problem : Problem
+    dofs : ndarray
+        Current dofs (reduced dofs if ``problem`` has a ``P_mat``).
+    inc : ndarray
+        Newton increment, same shape as ``dofs``.
+
+    Returns
+    -------
+    dofs : ndarray
     """
-    TODO: This is useful for finite deformation plasticity.
-    """
-    res_fn = problem.compute_residual
-    res_fn = get_flatten_fn(res_fn, problem)
+    res_fn = get_flatten_fn(problem.compute_residual, problem)
     res_fn = apply_bc(res_fn, problem)
 
     def res_norm_fn(alpha):
-        res_vec = res_fn(dofs + alpha*inc)
-        return np.linalg.norm(res_vec)
+        trial_dofs = dofs + alpha*inc
+        if hasattr(problem, 'P_mat'):
+            return np.linalg.norm(problem.P_mat.T @ res_fn(problem.P_mat @ trial_dofs))
+        return np.linalg.norm(res_fn(trial_dofs))
 
-    # grad_res_norm_fn = jax.grad(res_norm_fn)
-    # hess_res_norm_fn = jax.hessian(res_norm_fn)
-
-    # tol = 1e-3
-    # alpha = 1.
-    # lr = 1.
-    # grad_alpha = 1.
-    # while np.abs(grad_alpha) > tol:
-    #     grad_alpha = grad_res_norm_fn(alpha)
-    #     hess_alpha = hess_res_norm_fn(alpha)
-    #     alpha = alpha - 1./hess_alpha*grad_alpha
-    #     print(f"alpha = {alpha}, grad_alpha = {grad_alpha}, hess_alpha = {hess_alpha}")
-
+    best_alpha, best_res_norm = None, np.inf
     alpha = 1.
-    res_norm = res_norm_fn(alpha)
-    for i in range(3):
-        alpha *= 0.5
-        res_norm_half = res_norm_fn(alpha)
+    for i in range(_LINE_SEARCH_MAX_TRIALS):
+        if i > 3 and best_alpha is not None:
+            break
+        res_norm = res_norm_fn(alpha)
         logger.debug(
             f"Line search (step halving): i = {i}, alpha = {alpha}, "
-            f"res_norm = {res_norm}, res_norm_half = {res_norm_half}"
+            f"res_norm = {res_norm}, best_res_norm = {best_res_norm}"
         )
-        if res_norm_half > res_norm:
-            alpha *= 2.
-            break
-        res_norm = res_norm_half
+        if np.isfinite(res_norm):
+            if res_norm > best_res_norm:
+                break
+            best_alpha, best_res_norm = alpha, res_norm
+        alpha *= 0.5
 
-    return dofs + alpha*inc
+    if best_alpha is None:
+        raise RuntimeError(
+            f"Line search found no finite residual in {_LINE_SEARCH_MAX_TRIALS} trials")
+
+    return dofs + best_alpha*inc
 
 
 ################################################################################

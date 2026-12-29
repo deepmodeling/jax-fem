@@ -417,30 +417,19 @@ def newton_step(problem, res_vec, A, dofs, newton_cfg, timing):
     _timing_record(timing, 'linear', linear_s)
 
     if newton_cfg.get('line_search_flag', False):
-        bc_satisfied = np.allclose(x0_1, x0_2, rtol=1e-6, atol=1e-10)
-        dofs = line_search(problem, dofs, inc, res_vec, bc_satisfied)
+        dofs = line_search(problem, dofs, inc)
     else:
         dofs = dofs + inc
 
     return dofs, linear_s
 
 
-def line_search(problem, dofs, inc, res_vec, bc_satisfied):
-    """Backtracking line search on the residual norm.
+def line_search(problem, dofs, inc):
+    """Line search on the residual norm by step halving.
 
-    The step ``alpha*inc`` is halved from ``alpha = 1`` until the residual norm
-    has decreased sufficiently,
-
-    .. math::
-        \\| r(u + \\alpha \\Delta u) \\| \\leq (1 - 10^{-4} \\alpha) \\| r(u) \\|
-
-    If no trial step fulfills this, the one with the smallest residual norm is
-    used.
-
-    A step that imposes new Dirichlet values usually increases the residual of
-    the free dofs, so ``r(u)`` is not a meaningful reference for it. Such a step
-    is halved at most three times, for as long as this reduces the residual norm.
-    Trial steps with a non-finite residual are never used.
+    The step ``alpha*inc`` is halved from ``alpha = 1`` for as long as this reduces
+    the residual norm, at most three times. Trial steps with a non-finite residual
+    are never used: if none of these four is finite, halving continues until one is.
 
     Parameters
     ----------
@@ -449,10 +438,6 @@ def line_search(problem, dofs, inc, res_vec, bc_satisfied):
         Current dofs (reduced dofs if ``problem`` has a ``P_mat``).
     inc : ndarray
         Newton increment, same shape as ``dofs``.
-    res_vec : ndarray
-        Residual vector at ``dofs``.
-    bc_satisfied : bool
-        Whether ``dofs`` already satisfies the Dirichlet boundary conditions.
 
     Returns
     -------
@@ -467,24 +452,20 @@ def line_search(problem, dofs, inc, res_vec, bc_satisfied):
             return np.linalg.norm(problem.P_mat.T @ res_fn(problem.P_mat @ trial_dofs))
         return np.linalg.norm(res_fn(trial_dofs))
 
-    res_norm_ref = np.linalg.norm(res_vec)
     best_alpha, best_res_norm = None, np.inf
     alpha = 1.
     for i in range(_LINE_SEARCH_MAX_TRIALS):
+        if i > 3 and best_alpha is not None:
+            break
         res_norm = res_norm_fn(alpha)
         logger.debug(
             f"Line search (step halving): i = {i}, alpha = {alpha}, "
-            f"res_norm = {res_norm}, res_norm_ref = {res_norm_ref}"
+            f"res_norm = {res_norm}, best_res_norm = {best_res_norm}"
         )
         if np.isfinite(res_norm):
-            if bc_satisfied and res_norm <= (1. - 1e-4*alpha)*res_norm_ref:
-                return dofs + alpha*inc
-            if not bc_satisfied and res_norm > best_res_norm:
+            if res_norm > best_res_norm:
                 break
-            if res_norm < best_res_norm:
-                best_alpha, best_res_norm = alpha, res_norm
-        if not bc_satisfied and i >= 3 and best_alpha is not None:
-            break
+            best_alpha, best_res_norm = alpha, res_norm
         alpha *= 0.5
 
     if best_alpha is None:
@@ -1259,8 +1240,7 @@ def solver(problem, solver_options=None):
         - ``rel_tol`` → ``1e-8`` (relative to the initial residual)
         - ``max_iters`` → ``100`` (non-negative integer; raises ``RuntimeError``
           if the residual tolerances are not met within this many Newton steps)
-        - ``line_search_flag`` → ``False`` (if ``True``, shorten Newton steps that do not
-          reduce the residual norm)
+        - ``line_search_flag`` → ``False``
         - ``initial_guess`` → zero displacement vector
         - ``linear``: The following are all equivalent for the linear solve::
 

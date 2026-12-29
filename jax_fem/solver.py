@@ -388,6 +388,8 @@ def operator_to_matrix(operator_fn, problem):
 ################################################################################
 # Newton step (linear increment + optional line search)
 
+_LINE_SEARCH_MAX_TRIALS = 12
+
 def newton_step(problem, res_vec, A, dofs, newton_cfg, timing):
     """One Newton correction: solve :math:`A\\,\\Delta u = -R`, then update ``dofs``.
 
@@ -415,53 +417,81 @@ def newton_step(problem, res_vec, A, dofs, newton_cfg, timing):
     _timing_record(timing, 'linear', linear_s)
 
     if newton_cfg.get('line_search_flag', False):
-        dofs = line_search(problem, dofs, inc)
+        bc_satisfied = np.allclose(x0_1, x0_2, rtol=1e-6, atol=1e-10)
+        dofs = line_search(problem, dofs, inc, res_vec, bc_satisfied)
     else:
         dofs = dofs + inc
 
     return dofs, linear_s
 
 
-def line_search(problem, dofs, inc):
+def line_search(problem, dofs, inc, res_vec, bc_satisfied):
+    """Backtracking line search on the residual norm.
+
+    The step ``alpha*inc`` is halved from ``alpha = 1`` until the residual norm
+    has decreased sufficiently,
+
+    .. math::
+        \\| r(u + \\alpha \\Delta u) \\| \\leq (1 - 10^{-4} \\alpha) \\| r(u) \\|
+
+    If no trial step fulfills this, the one with the smallest residual norm is
+    used.
+
+    A step that imposes new Dirichlet values usually increases the residual of
+    the free dofs, so ``r(u)`` is not a meaningful reference for it. Such a step
+    is halved at most three times, for as long as this reduces the residual norm.
+    Trial steps with a non-finite residual are never used.
+
+    Parameters
+    ----------
+    problem : Problem
+    dofs : ndarray
+        Current dofs (reduced dofs if ``problem`` has a ``P_mat``).
+    inc : ndarray
+        Newton increment, same shape as ``dofs``.
+    res_vec : ndarray
+        Residual vector at ``dofs``.
+    bc_satisfied : bool
+        Whether ``dofs`` already satisfies the Dirichlet boundary conditions.
+
+    Returns
+    -------
+    dofs : ndarray
     """
-    TODO: This is useful for finite deformation plasticity.
-    """
-    res_fn = problem.compute_residual
-    res_fn = get_flatten_fn(res_fn, problem)
+    res_fn = get_flatten_fn(problem.compute_residual, problem)
     res_fn = apply_bc(res_fn, problem)
 
     def res_norm_fn(alpha):
-        res_vec = res_fn(dofs + alpha*inc)
-        return np.linalg.norm(res_vec)
+        trial_dofs = dofs + alpha*inc
+        if hasattr(problem, 'P_mat'):
+            return np.linalg.norm(problem.P_mat.T @ res_fn(problem.P_mat @ trial_dofs))
+        return np.linalg.norm(res_fn(trial_dofs))
 
-    # grad_res_norm_fn = jax.grad(res_norm_fn)
-    # hess_res_norm_fn = jax.hessian(res_norm_fn)
-
-    # tol = 1e-3
-    # alpha = 1.
-    # lr = 1.
-    # grad_alpha = 1.
-    # while np.abs(grad_alpha) > tol:
-    #     grad_alpha = grad_res_norm_fn(alpha)
-    #     hess_alpha = hess_res_norm_fn(alpha)
-    #     alpha = alpha - 1./hess_alpha*grad_alpha
-    #     print(f"alpha = {alpha}, grad_alpha = {grad_alpha}, hess_alpha = {hess_alpha}")
-
+    res_norm_ref = np.linalg.norm(res_vec)
+    best_alpha, best_res_norm = None, np.inf
     alpha = 1.
-    res_norm = res_norm_fn(alpha)
-    for i in range(3):
-        alpha *= 0.5
-        res_norm_half = res_norm_fn(alpha)
+    for i in range(_LINE_SEARCH_MAX_TRIALS):
+        res_norm = res_norm_fn(alpha)
         logger.debug(
             f"Line search (step halving): i = {i}, alpha = {alpha}, "
-            f"res_norm = {res_norm}, res_norm_half = {res_norm_half}"
+            f"res_norm = {res_norm}, res_norm_ref = {res_norm_ref}"
         )
-        if res_norm_half > res_norm:
-            alpha *= 2.
+        if np.isfinite(res_norm):
+            if bc_satisfied and res_norm <= (1. - 1e-4*alpha)*res_norm_ref:
+                return dofs + alpha*inc
+            if not bc_satisfied and res_norm > best_res_norm:
+                break
+            if res_norm < best_res_norm:
+                best_alpha, best_res_norm = alpha, res_norm
+        if not bc_satisfied and i >= 3 and best_alpha is not None:
             break
-        res_norm = res_norm_half
+        alpha *= 0.5
 
-    return dofs + alpha*inc
+    if best_alpha is None:
+        raise RuntimeError(
+            f"Line search found no finite residual in {_LINE_SEARCH_MAX_TRIALS} trials")
+
+    return dofs + best_alpha*inc
 
 
 ################################################################################
@@ -1229,7 +1259,8 @@ def solver(problem, solver_options=None):
         - ``rel_tol`` → ``1e-8`` (relative to the initial residual)
         - ``max_iters`` → ``100`` (non-negative integer; raises ``RuntimeError``
           if the residual tolerances are not met within this many Newton steps)
-        - ``line_search_flag`` → ``False``
+        - ``line_search_flag`` → ``False`` (if ``True``, shorten Newton steps that do not
+          reduce the residual norm)
         - ``initial_guess`` → zero displacement vector
         - ``linear``: The following are all equivalent for the linear solve::
 
